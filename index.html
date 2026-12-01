@@ -7,10 +7,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Otopark">
-<title>Otopark Pano (Deneme)</title>
+<title>Otopark Abonelik Panosu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <style>
 /* VOICE: işlek, net; otopark görevlisinin tahsilat defteri
    IDEA: otopark tabelası ve plaka; her abone bir plaka kartı
@@ -253,10 +256,36 @@ html,body{min-height:100%}
 </style>
 </head>
 <body>
+<!-- Ayar eksik ekranı -->
+<div class="ekran" id="ekAyar" hidden>
+  <div class="ayar">
+    <h1>Kurulum tamamlanmadı</h1>
+    <p>Bu dosyadaki <b>FIREBASE_AYARLARI</b> ve <b>YONETICI_EPOSTA</b> bilgileri henüz doldurulmamış ya da internet bağlantısı yok.</p>
+    <p class="note">Firebase'den aldığınız ayar bilgisini Claude'a gönderin, dosyayı sizin için hazırlasın.</p>
+  </div>
+</div>
+
+<!-- Giriş ekranı -->
+<div class="ekran giris" id="ekGiris" hidden>
+  <form class="kutu" id="girisForm" autocomplete="on">
+    <div class="sign" aria-hidden="true">P</div>
+    <h1>Otopark Abonelik Panosu</h1>
+    <p>Devam etmek için giriş yapın.</p>
+    <div class="hata" id="girisHata" role="alert"></div>
+    <label>E-posta<input id="gEposta" type="email" inputmode="email" autocomplete="username" required></label>
+    <label>Şifre<input id="gSifre" type="password" autocomplete="current-password" required minlength="6"></label>
+    <button type="submit" class="btn pri" id="gBtn">Giriş yap</button>
+    <button type="button" class="lnk" data-act="sifreUnuttum">Şifremi unuttum</button>
+  </form>
+</div>
+
+<!-- Uygulama -->
+<div class="ekran" id="ekApp" hidden>
 <header class="top"><div class="wrap">
   <div class="head">
     <div class="sign" aria-hidden="true">P</div>
-    <div><h1>Otopark Abonelik Panosu</h1><p><span class="deneme">DENEME SÜRÜMÜ</span> Aylık abone hesapları · <span id="sync" class="sync" role="status">Kayıtlar yükleniyor…</span></p></div>
+    <div><h1>Otopark Abonelik Panosu</h1><p>Aylık abone hesapları · <span id="sync" class="sync" role="status">Kayıtlar yükleniyor…</span></p>
+      <div class="kim"><span>👤 <b id="kimEposta"></b></span><span class="rozet" id="kimRozet" hidden>Yönetici</span><button data-act="cikis">Çıkış yap</button></div></div>
     <button class="theme" id="tema" data-act="tema" aria-label="Tema değiştir">🌓 Otomatik</button>
     <div class="month">
       <button data-act="prev" aria-label="Önceki ay">‹</button>
@@ -281,19 +310,31 @@ html,body{min-height:100%}
 
 <section class="band backup"><div class="wrap">
   <div class="bk">
-    <div><h2>Kayıtlar bu cihazda</h2>
-      <p>Bu deneme sürümünde kayıtlar sadece bu cihazda saklanır, buluta gitmez. Asıl sürümde her şey buluta kaydedilecek.</p>
+    <div><h2>Kayıtlarınız güvende</h2>
+      <p>Her değişiklik Google'ın bulutuna (Firebase) kaydedilir. İnternet yoksa telefonda bekler, bağlanınca kendiliğinden gönderilir. Telefon kaybolsa bile başka cihazdan e-posta ve şifrenizle girince her şey yerindedir.</p>
       <p class="note">Ekstra güvence: ayda bir yedek dosyası indirip Google Drive'a kaydedin.</p></div>
     <div class="row">
       <button class="btn" data-act="dlJson">Yedek dosyası indir</button>
       <button class="btn" data-act="dlCsv">Excel için indir (CSV)</button>
-      <label class="btn file" id="impBtn">Yedekten geri yükle<input type="file" id="imp" accept=".json,application/json"></label>
+      <label class="btn file" id="impBtn" hidden>Yedekten geri yükle<input type="file" id="imp" accept=".json,application/json"></label>
     </div>
   </div>
 </div></section>
-
-<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.0.0 deneme</span></p>
-
+<section class="band backup" id="kulBolum" hidden><div class="wrap">
+  <div class="bk" style="grid-template-columns:minmax(0,1fr)">
+    <div><h2>Çalışanlar</h2>
+      <p>Uygulamaya girebilecek kişiler. Çalışanlar ödeme ve abone girebilir; abone silmeyi sadece yönetici yapabilir.</p></div>
+    <div class="kul" id="kulListe"></div>
+    <form class="kform" id="kulForm" autocomplete="off">
+      <label>Ad soyad<input id="kAd" required></label>
+      <label>E-posta<input id="kEposta" type="email" required></label>
+      <label>Şifre (en az 6 karakter)<input id="kSifre" type="text" minlength="6" required></label>
+      <button type="submit" class="btn pri" style="margin:0">Çalışan ekle</button>
+    </form>
+  </div>
+</div></section>
+<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.0.0</span></p>
+</div>
 <div class="modal" id="modal" hidden>
   <form class="sheet" id="frm" autocomplete="off">
     <h2 id="frmBaslik">Yeni abone</h2>
@@ -359,6 +400,18 @@ html,body{min-height:100%}
 
 <script>
 {
+/* ===================== AYARLAR (sadece burayı doldurun) ===================== */
+const FIREBASE_AYARLARI = {
+  apiKey: "AIzaSyDU1aSKTIYZ4BfDOpk5JRCcCvkHQrdXB50",
+  authDomain: "otopark-pano.firebaseapp.com",
+  projectId: "otopark-pano",
+  storageBucket: "otopark-pano.firebasestorage.app",
+  messagingSenderId: "630691028130",
+  appId: "1:630691028130:web:f238c593bd8afc7261cbfb"
+};
+const YONETICI_EPOSTA = "makif1104@gmail.com";
+const SURUM = "2.0.0";
+/* =========================================================================== */
 /* ===================== ORTAK ÇEKİRDEK ===================== */
 const KEY='otopark-pano-v2';
 const AY=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
@@ -636,51 +689,119 @@ function indir(ad,metin,tur){
 }
 /* ===================== /ORTAK ÇEKİRDEK ===================== */
 
-/* ===================== DENEME SÜRÜMÜ: kayıtlar bu cihazda ===================== */
-function kaydet(){try{localStorage.setItem(KEY,JSON.stringify({subs:db.subs,odeme:db.odeme}))}catch(e){toast('Bu cihaza kaydedilemedi')}}
-function ornek(){
-  const rows=[['Ahmet Yılmaz','0532 111 22 33','34 ABC 123','Araba','Renault Clio',2500,-6,0],
-   ['Ayşe Demir','0541 234 56 78','34 KLM 4521','Araba','Toyota Corolla',2500,-6,0],
-   ['Mehmet Kaya','0555 987 65 43','06 FT 908','Araba','Ford Transit',3500,-6,3500],
-   ['Zeynep Arslan','0533 456 78 90','34 ZA 77','Araba','Fiat Egea',2500,-6,0],
-   ['Murat Şahin','0507 321 54 76','35 MS 2024','Araba','Volkswagen Passat',2500,-6,0],
-   ['Elif Çelik','0530 765 43 21','34 EC 615','Motosiklet','Honda PCX',1200,-2,0]];
-  const subs=[],odeme={};
-  rows.forEach((r,i)=>{
-    const bas=mk(...shift(cy,cm,r[6]));const giris=bas+'-'+String(3+i*4).padStart(2,'0');
-    const x=clean(yeniId('o'+i),{ad:r[0],tel:r[1],plaka:r[2],tur:r[3],model:r[4],giris,ucretler:{[bas]:r[5]},devir:r[7]});
-    subs.push(x);odeme[x.id]={};
-    for(let k=r[6];k<=0;k++){const ay=mk(...shift(cy,cm,k));
-      let t=r[5];
-      if(i===3&&k>=-1)continue;            // Zeynep: son 2 ay ödemedi
-      if(i===4&&k===0)t=1250;              // Murat: bu ay yarısını ödedi
-      if(i===2&&k===-6)t=r[5]+3500;        // Mehmet: açılış borcunu da kapattı
-      if(i===1&&k===0)continue;            // Ayşe: bu ay henüz ödemedi
-      odeme[x.id][yeniId('p')]={tutar:t,y:YON[(i+k+9)%3],t:ay+'-'+String(2+i).padStart(2,'0'),not:'',kim:''};
-    }
-  });
-  return{subs,odeme};
+/* ===================== ASIL SÜRÜM: Firebase bulutu ===================== */
+let auth=null,fs=null,FV=null,coll=null,me=null,isAdmin=false,unsub=null,unsubK=null,bekleyen=false,cevrimdisi=false,kullanicilar=[];
+function goster(ad){for(const [k,id] of [['ayar','#ekAyar'],['giris','#ekGiris'],['app','#ekApp']])$(id).hidden=k!==ad}
+const iz=()=>({guncelleyen:(me&&me.email)||'',guncelleme:FV.serverTimestamp()});
+function setSync(){
+  const el=$('#sync');let t='☁ Bulutta güvende',c='ok';
+  if(!ilk){t='Kayıtlar yükleniyor…';c=''}
+  else if(okumaHata){t='Kayıtlar okunamadı — yetkinizi kontrol edin';c='err'}
+  else if(bekleyen&&cevrimdisi){t='İnternet yok — kayıtlar telefonda bekliyor, bağlanınca gönderilecek';c='warn'}
+  else if(bekleyen){t='Buluta kaydediliyor…';c=''}
+  else if(cevrimdisi){t='İnternet yok — son kayıtlar gösteriliyor';c='warn'}
+  el.textContent=t;el.className='sync '+c;
 }
-function yerelYukle(){
-  let l=null;try{l=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  if(!l){let eski=null;try{eski=localStorage.getItem('otopark-pano-v1')}catch(e){}
-    if(eski){try{const liste=yedekOku(eski);l={subs:liste.map(r=>r.x),odeme:Object.fromEntries(liste.map(r=>[r.x.id,r.odeme]))}}catch(e){}}}
-  if(l&&Array.isArray(l.subs)){db={subs:l.subs.map(x=>clean(x.id,x)),odeme:{}};db.subs.forEach(x=>{db.odeme[x.id]=cleanOdeme(l.odeme&&l.odeme[x.id])})}
-  else db=ornek();
-  kaydet();
-}
+const hataMesaji=e=>{const c=e&&e.code||'';
+  if(c==='permission-denied')return'Bu işlem için yetkiniz yok';
+  if(c==='unavailable')return'İnternet yok, bağlanınca tekrar denenecek';
+  return'Kaydedilemedi'+(e&&e.message?': '+e.message:'')};
+const yaz=p=>{Promise.resolve(p).catch(e=>toast(hataMesaji(e)))};
 Object.assign(DEPO,{
-  aboneKaydet(x,yeni){const i=db.subs.findIndex(s=>s.id===x.id);if(i>=0)db.subs[i]=x;else{db.subs.push(x);db.odeme[x.id]={}}kaydet();yenile()},
-  aboneSil(x){db.subs=db.subs.filter(s=>s.id!==x.id);delete db.odeme[x.id];kaydet();yenile()},
-  aboneGeri(x,od){if(!db.subs.some(s=>s.id===x.id))db.subs.push(x);db.odeme[x.id]=od||{};kaydet();yenile()},
-  odemeEkle(id,pid,o){(db.odeme[id]=db.odeme[id]||{})[pid]=o;kaydet();yenile()},
-  odemeSil(id,pid){if(db.odeme[id])delete db.odeme[id][pid];kaydet();yenile()},
-  toplu(liste){liste.forEach(({x,odeme})=>{const i=db.subs.findIndex(s=>s.id===x.id);if(i>=0)db.subs[i]=x;else db.subs.push(x);db.odeme[x.id]=odeme});kaydet();yenile()}
+  aboneKaydet(x,yeni){const ref=coll.doc(x.id);
+    yaz(yeni?ref.set({...alanlar(x),odeme:{},olusturan:me.email||'',olusturma:FV.serverTimestamp(),...iz()}):ref.update({...alanlar(x),...iz()}))},
+  aboneSil(x){yaz(coll.doc(x.id).delete())},
+  aboneGeri(x,od){yaz(coll.doc(x.id).set({...alanlar(x),odeme:od||{},...iz()}))},
+  odemeEkle(id,pid,o){yaz(coll.doc(id).update({['odeme.'+pid]:{...o,kim:me.email||''},...iz()}))},
+  odemeSil(id,pid){yaz(coll.doc(id).update({['odeme.'+pid]:FV.delete(),...iz()}))},
+  toplu(liste){liste.forEach(({x,odeme})=>yaz(coll.doc(x.id).set({...alanlar(x),odeme,...iz()},{merge:true})))}
 });
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ortakTik(b)});
-temaUygula();yerelYukle();ilk=true;
-$('#sync').textContent='Kayıtlar bu cihazda';$('#sync').className='sync warn';
-render();
+
+function baslat(){
+  temaUygula();$('#surum').textContent=SURUM;
+  const eksik=!window.firebase||Object.values(FIREBASE_AYARLARI).some(v=>!v||String(v).includes('BURAYA'))||YONETICI_EPOSTA.includes('BURAYA');
+  if(eksik){goster('ayar');return}
+  firebase.initializeApp(FIREBASE_AYARLARI);
+  auth=firebase.auth();auth.languageCode='tr';
+  fs=firebase.firestore();FV=firebase.firestore.FieldValue;
+  try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+  auth.onAuthStateChanged(async u=>{
+    if(unsub){unsub();unsub=null}if(unsubK){unsubK();unsubK=null}
+    ilk=false;db={subs:[],odeme:{}};
+    if(!u){me=null;goster('giris');return}
+    me=u;isAdmin=(u.email||'').toLowerCase()===YONETICI_EPOSTA.toLowerCase();
+    if(!isAdmin){
+      try{const d=await fs.collection('kullanicilar').doc(u.uid).get();
+        if(!d.exists){girisHata('Bu hesaba izin verilmemiş. Yöneticiden sizi çalışan olarak eklemesini isteyin.');auth.signOut();return}
+      }catch(e){girisHata('Yetki kontrol edilemedi. İnternet bağlantınızı kontrol edin.');auth.signOut();return}
+    }
+    YETKI.sil=isAdmin;YETKI.geriYukle=isAdmin;
+    $('#kimEposta').textContent=u.email||'';$('#kimRozet').hidden=!isAdmin;
+    $('#kulBolum').hidden=!isAdmin;$('#impBtn').hidden=!isAdmin;
+    goster('app');verileriDinle();render();setSync();
+  });
+}
+function verileriDinle(){
+  coll=fs.collection('aboneler');okumaHata=false;
+  unsub=coll.onSnapshot({includeMetadataChanges:true},s=>{
+    bekleyen=s.metadata.hasPendingWrites;cevrimdisi=s.metadata.fromCache;
+    const subs=[],odeme={};
+    s.docs.forEach(d=>{const v=d.data()||{};const x=clean(d.id,v);subs.push(x);odeme[x.id]=cleanOdeme(v.odeme)});
+    db={subs,odeme};ilk=true;yenile();setSync();
+  },e=>{okumaHata=true;ilk=true;setSync();render();toast(hataMesaji(e))});
+  if(isAdmin)unsubK=fs.collection('kullanicilar').onSnapshot(s=>{
+    kullanicilar=s.docs.map(d=>{const v=d.data()||{};return{id:d.id,ad:String(v.ad||''),email:String(v.email||'')}}).sort((a,b)=>a.ad.localeCompare(b.ad,'tr'));
+    kulCiz()},()=>{});
+}
+function kulCiz(){
+  $('#kulListe').innerHTML=kullanicilar.length?kullanicilar.map(k=>`<div class="k"><span><b>${esc(k.ad)}</b><br><small>${esc(k.email)}</small></span><button class="ic" data-act="kulSil" data-id="${esc(k.id)}">Erişimi kaldır</button></div>`).join('')
+    :'<div class="k"><span><small>Henüz çalışan eklenmedi. Sadece siz girebilirsiniz.</small></span></div>';
+}
+
+/* ---------- Giriş ---------- */
+const girisHata=t=>{$('#girisHata').textContent=t||''};
+const authMesaj=e=>{const c=e&&e.code||'';
+  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(c))return'E-posta veya şifre hatalı.';
+  if(c==='auth/invalid-email')return'E-posta adresi geçersiz.';
+  if(c==='auth/too-many-requests')return'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin.';
+  if(c==='auth/network-request-failed')return'İnternet bağlantısı yok.';
+  if(c==='auth/email-already-in-use')return'Bu e-posta zaten kayıtlı.';
+  if(c==='auth/weak-password')return'Şifre en az 6 karakter olmalı.';
+  return'Bir sorun oluştu'+(c?' ('+c+')':'')+'.'};
+$('#girisForm').addEventListener('submit',async e=>{e.preventDefault();girisHata('');
+  const b=$('#gBtn');b.disabled=true;b.textContent='Giriş yapılıyor…';
+  try{await auth.signInWithEmailAndPassword($('#gEposta').value.trim(),$('#gSifre').value)}
+  catch(err){girisHata(authMesaj(err))}
+  finally{b.disabled=false;b.textContent='Giriş yap'}
+});
+
+/* ---------- Çalışan ekleme (yönetici) ---------- */
+$('#kulForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin)return;
+  const ad=$('#kAd').value.trim(),email=$('#kEposta').value.trim(),sifre=$('#kSifre').value;
+  const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;
+  try{
+    const ikinci=firebase.apps.find(a=>a.name==='ikinci')||firebase.initializeApp(FIREBASE_AYARLARI,'ikinci');
+    const cred=await ikinci.auth().createUserWithEmailAndPassword(email,sifre);
+    await fs.collection('kullanicilar').doc(cred.user.uid).set({ad,email,ekleyen:me.email||'',eklenme:FV.serverTimestamp()});
+    await ikinci.auth().signOut();
+    e.target.reset();toast(ad+' eklendi. E-posta ve şifreyi kendisine iletin.');
+  }catch(err){toast(err&&err.code&&String(err.code).startsWith('auth/')?authMesaj(err):hataMesaji(err))}
+  finally{btn.disabled=false}
+});
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  if(a==='sifreUnuttum'){const em=$('#gEposta').value.trim();if(!em){girisHata('Önce e-posta adresinizi yazın.');return}
+    try{await auth.sendPasswordResetEmail(em);girisHata('');toast('Şifre yenileme e-postası gönderildi. Gelen kutunuza bakın.')}catch(err){girisHata(authMesaj(err))}return}
+  if(a==='cikis'){auth.signOut();return}
+  if(a==='kulSil'){if(!isAdmin)return;
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Emin misiniz?';return}
+    yaz(fs.collection('kullanicilar').doc(id).delete());toast('Erişim kaldırıldı');return}
+  ortakTik(b);
+});
+baslat();
 
 }
 </script>
