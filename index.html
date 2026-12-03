@@ -734,7 +734,7 @@ select{font:16px Barlow,sans-serif;padding:10px 12px;border:1.5px solid var(--li
     </form>
   </div>
 </div></section>
-<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.9.0</span></p>
+<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.10.0</span></p>
 </div>
 <div class="modal" id="modal" hidden>
   <form class="sheet" id="frm" autocomplete="off">
@@ -825,7 +825,7 @@ const FIREBASE_AYARLARI = {
   appId: "1:630691028130:web:f238c593bd8afc7261cbfb"
 };
 const YONETICI_EPOSTA = "makif1104@gmail.com";
-const SURUM = "2.9.0";
+const SURUM = "2.10.0";
 /* =========================================================================== */
 /* ===================== ORTAK ÇEKİRDEK ===================== */
 const KEY='otopark-pano-v2';
@@ -991,10 +991,13 @@ const yilOdeme=x=>odemeler(x.id).filter(o=>{const k=o.t.slice(0,7);return k>=yil
 const topBorc=x=>{const d=devreden(x),v=buYilDevir(x);return Math.max(0,d)+Math.max(0,v)+yilAidat(x)};
 const topTahsil=x=>{const d=devreden(x),v=buYilDevir(x);return Math.max(0,-d)+Math.max(0,-v)+yilOdeme(x)};
 const yilBakiye=x=>topBorc(x)-topTahsil(x);
+// Açılış görünümü: Borç ve Tahsilat yalnızca seçili ay, Bakiye bu yılın (devreden dahil) kalan borcu
+const ayBorc=x=>aylar(x,LK).includes(LK)?ucretAy(x,LK):0;
+const ayTahsil=x=>ayOdenen(x.id,LK);
 const KOLON=[
   ['ad','Ünvanı',x=>x.ad,''],
   ['giris','Abonelik Giriş Tarihi',x=>x.giris,'t'],
-  ['borc','Borç',topBorc,'n'],['tahsil','Tahsilat',topTahsil,'n'],['bakiye','Bakiye (TL)',yilBakiye,'n'],
+  ['borc','Bu Ay Borç',ayBorc,'n'],['tahsil','Bu Ay Tahsilat',ayTahsil,'n'],['bakiye','Bakiye (TL)',yilBakiye,'n'],
   ['tel','1. Telefon',x=>x.tel,''],['plaka','Plaka',x=>x.plaka,''],['model','Marka / Model',x=>x.model,''],
   ['tur','Tür',x=>x.tur,''],['son','Son Ödeme',x=>sonOdeme(x.id,LK),'t']];
 function secGoster(){const x=db.subs.find(s=>s.id===secId);const el=$('#csec');if(el)el.textContent=x?trUp(x.ad)+' · '+x.plaka:'Listeden bir abone seçin'}
@@ -1011,17 +1014,17 @@ function renderListe(){
   const th=KOLON.map(k=>`<th class="${k[3]==='n'?'sag':''} k-${k[0]}"><button data-act="sirala" data-k="${k[0]}">${esc(k[1])}${sirala.k===k[0]?(sirala.y>0?' ▲':' ▼'):''}</button></th>`).join('');
   const tr=rows.map(({x,b})=>`<tr data-act="sec" data-id="${esc(x.id)}" class="${x.id===secId?'sec':''}" ondblclick="this.dispatchEvent(new CustomEvent('cift',{bubbles:true}))">
     <td class="k-ad">${esc(trUp(x.ad))}</td><td>${esc(tarihNokta(x.giris))}</td>
-    <td class="sag">${say(topBorc(x))},00</td><td class="sag">${say(topTahsil(x))},00</td><td class="sag kalin ${b>0?'kirmizi':b<0?'mavi':''}">${say(b)},00</td>
+    <td class="sag">${say(ayBorc(x))},00</td><td class="sag">${say(ayTahsil(x))},00</td><td class="sag kalin ${b>0?'kirmizi':b<0?'mavi':''}">${say(b)},00</td>
     <td>${esc(x.tel)}</td><td>${esc(x.plaka)}</td><td>${esc(trUp(x.model))}</td><td>${x.tur==='Motosiklet'?'Motosiklet':'Araba'}</td>
     <td>${esc(tarihNokta(sonOdeme(x.id,LK)))}</tr>`).join('');
-  const tB=rows.reduce((a,r)=>a+topBorc(r.x),0),tT=rows.reduce((a,r)=>a+topTahsil(r.x),0),tK=rows.reduce((a,r)=>a+r.b,0);
+  const tB=rows.reduce((a,r)=>a+ayBorc(r.x),0),tT=rows.reduce((a,r)=>a+ayTahsil(r.x),0),tK=rows.reduce((a,r)=>a+r.b,0);
   const tarihNotu=LK<realKey?`<span class="gecmis">${esc(ayAdi(LK))} sonu itibarıyla</span>`:'';
   $('#out').innerHTML=`<div class="cari">
    <div class="cbar"><button class="cb" data-act="add">+ Yeni Cari</button><button class="cb" data-act="cOdeme">Ödeme Al</button><button class="cb" data-act="cDokum">Hesap Dökümü</button><button class="cb" data-act="cEdit">Düzenle</button><button class="cb" data-act="donem">📅 Geçmiş Dönem</button>${LK<realKey?'<button class="bugune" data-act="bugune">Bugüne dön</button>':''}
      ${tarihNotu}<span class="csec-k">Seçili: <b id="csec"></b></span></div>
    <div class="cwrap"><table class="ct"><thead><tr>${th}</tr></thead><tbody>${tr||`<tr><td colspan="${KOLON.length}" class="bos">Bu aramaya veya filtreye uyan abone yok.</td></tr>`}</tbody>
-   <tfoot><tr><td class="k-ad">${rows.length} cari kartı var</td><td>${LK.slice(0,4)} dönemi</td><td class="sag">${say(tB)},00</td><td class="sag">${say(tT)},00</td><td class="sag">${say(tK)},00</td><td colspan="5"></td></tr></tfoot></table></div>
-   <p class="note"><b>${LK.slice(0,4)} dönemi, ${esc(ayAdi(LK))} sonu itibarıyla:</b> Borç: bu yıl borçlandırılan aidatlar (geçen yıldan kalan borç varsa o da eklenir). Tahsilat: bu yıl alınan ödemeler. Bakiye: Borç − Tahsilat. Yeni yıla geçince kalan bakiye kendiliğinden devreder (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
+   <tfoot><tr><td class="k-ad">${rows.length} cari kartı var</td><td>${esc(ayAdi(LK))}</td><td class="sag">${say(tB)},00</td><td class="sag">${say(tT)},00</td><td class="sag">${say(tK)},00</td><td colspan="5"></td></tr></tfoot></table></div>
+   <p class="note"><b>${esc(ayAdi(LK))}:</b> Bu Ay Borç: bu ayın aidatı. Bu Ay Tahsilat: bu ay alınan ödemeler. Bakiye: ${LK.slice(0,4)} yılı başından bu ayın sonuna kadar borç − tahsilat farkı (geçen yıldan kalan borç dahil); yeni yıla geçince kendiliğinden devreder (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
   secGoster();
 }
 document.addEventListener('cift',e=>{const r=e.target.closest('tr[data-id]');if(r){secId=r.dataset.id;dokumAc(secId)}});
