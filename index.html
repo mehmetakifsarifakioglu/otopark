@@ -734,7 +734,7 @@ select{font:16px Barlow,sans-serif;padding:10px 12px;border:1.5px solid var(--li
     </form>
   </div>
 </div></section>
-<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.7.0</span></p>
+<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.8.0</span></p>
 </div>
 <div class="modal" id="modal" hidden>
   <form class="sheet" id="frm" autocomplete="off">
@@ -825,7 +825,7 @@ const FIREBASE_AYARLARI = {
   appId: "1:630691028130:web:f238c593bd8afc7261cbfb"
 };
 const YONETICI_EPOSTA = "makif1104@gmail.com";
-const SURUM = "2.7.0";
+const SURUM = "2.8.0";
 /* =========================================================================== */
 /* ===================== ORTAK ÇEKİRDEK ===================== */
 const KEY='otopark-pano-v2';
@@ -975,14 +975,17 @@ function sonrakiKod(){let m=10000;db.subs.forEach(x=>{const n=parseInt(x.kod,10)
 const tarihNokta=t=>{const p=String(t).split('-');return p.length<3?'':p[2]+'-'+p[1]+'-'+p[0]};
 const sonOdeme=(id,son)=>{const o=odemeler(id).filter(o=>!son||o.t.slice(0,7)<=son);return o.length?o[o.length-1].t:''};
 let LK=realKey;
-// İlk bakış AYLIKTIR: Borç = seçili ayın aidatı, Tahsilat = o ay alınan ödeme.
-// Önceki aylardan kalan borç "Devreden" sütununda; Bakiye = Devreden + Borç − Tahsilat (gerçek kalan borç)
-const oncekiAy=()=>{const[y,m]=shift(+LK.slice(0,4),+LK.slice(5)-1,-1);return mk(y,m)};
-const devreden=x=>bakiye(x,oncekiAy());
-const topBorc=x=>aktif(x,LK)?ucretAy(x,LK):0,topTahsil=x=>ayOdenen(x.id,LK);
+// Yıl içi cari hesap (eski programdaki gibi):
+// Devreden = geçen yıl sonundaki bakiye (borç − tahsilat farkı yeni yıla devreder)
+// Borç / Tahsilat = içinde bulunulan yılın Ocak'ından seçili aya kadar olan toplamlar
+// Bakiye = Devreden + Borç − Tahsilat
+const yilBasi=()=>LK.slice(0,4)+'-01',oncekiYilSonu=()=>(+LK.slice(0,4)-1)+'-12';
+const devreden=x=>bakiye(x,oncekiYilSonu());
+const topBorc=x=>aylar(x,LK).filter(k=>k>=yilBasi()).reduce((a,k)=>a+ucretAy(x,k),0);
+const topTahsil=x=>odemeler(x.id).filter(o=>{const k=o.t.slice(0,7);return k>=yilBasi()&&k<=LK}).reduce((a,o)=>a+o.tutar,0);
 const KOLON=[
   ['ad','Ünvanı',x=>x.ad,''],
-  ['devir','Devreden',devreden,'n'],['borc','Bu Ay Borç',topBorc,'n'],['tahsil','Bu Ay Tahsilat',topTahsil,'n'],['bakiye','Bakiye',x=>bakiye(x,LK),'n'],
+  ['devir','Devreden',devreden,'n'],['borc','Borç',topBorc,'n'],['tahsil','Tahsilat',topTahsil,'n'],['bakiye','Bakiye',x=>bakiye(x,LK),'n'],
   ['giris','Giriş Tarihi',x=>x.giris,'t'],['tur','Tür',x=>x.tur,''],
   ['plaka','Plaka',x=>x.plaka,''],['model','Marka / Model',x=>x.model,''],
   ['tel','1. Telefon',x=>x.tel,''],['son','Son Ödeme',x=>sonOdeme(x.id,LK),'t']];
@@ -1011,7 +1014,7 @@ function renderListe(){
      ${tarihNotu}<span class="csec-k">Seçili: <b id="csec"></b></span></div>
    <div class="cwrap"><table class="ct"><thead><tr>${th}</tr></thead><tbody>${tr||`<tr><td colspan="${KOLON.length}" class="bos">Bu aramaya veya filtreye uyan abone yok.</td></tr>`}</tbody>
    <tfoot><tr><td class="k-ad">${rows.length} cari kartı var · ${esc(ayAdi(LK))}</td><td class="sag">${say(tD)},00</td><td class="sag">${say(tB)},00</td><td class="sag">${say(tT)},00</td><td class="sag">${say(tK)},00</td><td colspan="6"></td></tr></tfoot></table></div>
-   <p class="note"><b>${esc(ayAdi(LK))}:</b> Devreden: önceki aylardan kalan borç. Bu Ay Borç: bu ayın aidatı. Bu Ay Tahsilat: bu ay alınan ödemeler. Bakiye: Devreden + Borç − Tahsilat (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
+   <p class="note"><b>${LK.slice(0,4)} yılı, ${esc(ayAdi(LK))} sonu itibarıyla:</b> Devreden: geçen yıldan kalan borç (eksiyse fazla ödeme). Borç: bu yıl borçlandırılan aidatlar. Tahsilat: bu yıl alınan ödemeler. Bakiye: Devreden + Borç − Tahsilat. Yeni yıla geçince kalan bakiye otomatik olarak Devreden sütununa geçer (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
   secGoster();
 }
 document.addEventListener('cift',e=>{const r=e.target.closest('tr[data-id]');if(r){secId=r.dataset.id;dokumAc(secId)}});
