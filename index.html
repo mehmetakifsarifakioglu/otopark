@@ -41,6 +41,16 @@ h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;text-wrap:balance}
 .month b{font-size:24px;min-width:140px;text-align:center;white-space:nowrap}
 .month button{width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:#fff;font-size:22px}
 .month button:hover{background:#ffffff1a}
+.month .ayBtn{width:auto;min-width:150px;font:700 24px "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;padding:0 10px}
+.month .ayBtn::after{content:" ▾";font-size:16px;opacity:.7}
+.bugune{margin-left:6px;padding:6px 12px;border:0;border-radius:8px;background:#f4c430;color:#222;font-weight:700;cursor:pointer}
+.dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dgrid button{padding:12px 4px;border-radius:10px;border:1px solid light-dark(#c9d3e0,#3a4656);background:light-dark(#f3f6fa,#1d2530);color:inherit;font-size:16px;cursor:pointer}
+.dgrid button.on{background:#2563c9;color:#fff;border-color:#2563c9}
+.dgrid button:disabled{opacity:.35;cursor:default}
+.dyil{display:flex;align-items:center;justify-content:center;gap:10px}
+.dyil b{font-size:26px;min-width:80px;text-align:center}
+.dyil button{width:44px;height:44px;border-radius:10px;border:1px solid light-dark(#c9d3e0,#3a4656);background:transparent;color:inherit;font-size:20px;cursor:pointer}
 .stats{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));gap:12px;margin-top:24px}
 .stat{background:var(--asf2);border-radius:14px;padding:16px 18px}
 .stat small{color:#c4cbd1;font-size:15px}
@@ -680,7 +690,7 @@ select{font:16px Barlow,sans-serif;padding:10px 12px;border:1.5px solid var(--li
     <button class="theme" id="tema" data-act="tema" aria-label="Tema değiştir">🌓 Otomatik</button>
     <div class="month">
       <button data-act="prev" aria-label="Önceki ay">‹</button>
-      <b id="ayAd"></b>
+      <button id="ayAd" class="ayBtn" data-act="donem" title="Geçmiş dönemleri gör"></button>
       <button data-act="next" aria-label="Sonraki ay">›</button>
     </div>
   </div>
@@ -724,7 +734,7 @@ select{font:16px Barlow,sans-serif;padding:10px 12px;border:1.5px solid var(--li
     </form>
   </div>
 </div></section>
-<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.4.0</span></p>
+<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.6.0</span></p>
 </div>
 <div class="modal" id="modal" hidden>
   <form class="sheet" id="frm" autocomplete="off">
@@ -792,6 +802,15 @@ select{font:16px Barlow,sans-serif;padding:10px 12px;border:1.5px solid var(--li
     <div id="dTablo"></div>
   </div>
 </div>
+<div class="modal" id="donemModal" hidden>
+  <div class="sheet">
+    <h2>Geçmiş dönemler</h2>
+    <p class="note" style="margin:0">Görmek istediğiniz ayı seçin. Liste, borç, tahsilat ve bakiye o ayın sonundaki durumu gösterir.</p>
+    <div class="dyil"><button type="button" data-act="dYilGeri" aria-label="Önceki yıl">‹</button><b id="dnYil"></b><button type="button" data-act="dYilIleri" aria-label="Sonraki yıl">›</button></div>
+    <div class="dgrid" id="dnAylar"></div>
+    <div class="row"><button type="button" class="btn pri" data-act="bugune" style="margin-left:0">Bugüne dön</button><button type="button" class="btn" data-act="close">Kapat</button></div>
+  </div>
+</div>
 <div class="toast" id="toast" hidden><span id="toastTxt"></span><button data-act="restore" id="toastBtn">Geri al</button></div>
 
 <script>
@@ -806,7 +825,7 @@ const FIREBASE_AYARLARI = {
   appId: "1:630691028130:web:f238c593bd8afc7261cbfb"
 };
 const YONETICI_EPOSTA = "makif1104@gmail.com";
-const SURUM = "2.4.0";
+const SURUM = "2.6.0";
 /* =========================================================================== */
 /* ===================== ORTAK ÇEKİRDEK ===================== */
 const KEY='otopark-pano-v2';
@@ -956,7 +975,12 @@ function sonrakiKod(){let m=10000;db.subs.forEach(x=>{const n=parseInt(x.kod,10)
 const tarihNokta=t=>{const p=String(t).split('-');return p.length<3?'':p[2]+'-'+p[1]+'-'+p[0]};
 const sonOdeme=(id,son)=>{const o=odemeler(id).filter(o=>!son||o.t.slice(0,7)<=son);return o.length?o[o.length-1].t:''};
 let LK=realKey;
-const topBorc=x=>Math.max(0,x.devir)+borclanan(x,LK),topTahsil=x=>Math.max(0,-x.devir)+odenen(x.id,LK);
+// Borç / Tahsilat yalnızca son yılı (seçili ayın yılını) gösterir; önceki yıllardan kalan bakiye "devreden" olarak eklenir (eski programdaki gibi)
+const yilBasi=()=>LK.slice(0,4)+'-01',oncekiYilSonu=()=>(+LK.slice(0,4)-1)+'-12';
+const devreden=x=>bakiye(x,oncekiYilSonu());
+const yilBorc=x=>aylar(x,LK).filter(k=>k>=yilBasi()).reduce((a,k)=>a+ucretAy(x,k),0);
+const yilTahsil=x=>odemeler(x.id).filter(o=>{const k=o.t.slice(0,7);return k>=yilBasi()&&k<=LK}).reduce((a,o)=>a+o.tutar,0);
+const topBorc=x=>Math.max(0,devreden(x))+yilBorc(x),topTahsil=x=>Math.max(0,-devreden(x))+yilTahsil(x);
 const KOLON=[
   ['ad','Ünvanı',x=>x.ad,''],
   ['borc','Borç',topBorc,'n'],['tahsil','Tahsilat',topTahsil,'n'],['bakiye','Bakiye',x=>bakiye(x,LK),'n'],
@@ -984,11 +1008,11 @@ function renderListe(){
   const tB=rows.reduce((a,r)=>a+topBorc(r.x),0),tT=rows.reduce((a,r)=>a+topTahsil(r.x),0),tK=rows.reduce((a,r)=>a+r.b,0);
   const tarihNotu=LK<realKey?`<span class="gecmis">${esc(ayAdi(LK))} sonu itibarıyla</span>`:'';
   $('#out').innerHTML=`<div class="cari">
-   <div class="cbar"><button class="cb" data-act="add">+ Yeni Cari</button><button class="cb" data-act="cOdeme">Ödeme Al</button><button class="cb" data-act="cDokum">Hesap Dökümü</button><button class="cb" data-act="cEdit">Düzenle</button>
+   <div class="cbar"><button class="cb" data-act="add">+ Yeni Cari</button><button class="cb" data-act="cOdeme">Ödeme Al</button><button class="cb" data-act="cDokum">Hesap Dökümü</button><button class="cb" data-act="cEdit">Düzenle</button><button class="cb" data-act="donem">📅 Geçmiş Dönem</button>${LK<realKey?'<button class="bugune" data-act="bugune">Bugüne dön</button>':''}
      ${tarihNotu}<span class="csec-k">Seçili: <b id="csec"></b></span></div>
    <div class="cwrap"><table class="ct"><thead><tr>${th}</tr></thead><tbody>${tr||`<tr><td colspan="${KOLON.length}" class="bos">Bu aramaya veya filtreye uyan abone yok.</td></tr>`}</tbody>
-   <tfoot><tr><td class="k-ad">${rows.length} cari kartı var</td><td class="sag">${say(tB)},00</td><td class="sag">${say(tT)},00</td><td class="sag">${say(tK)},00</td><td colspan="6"></td></tr></tfoot></table></div>
-   <p class="note">Borç: giriş tarihinden bugüne borçlandırılan toplam. Tahsilat: alınan ödemelerin toplamı. Bakiye: Borç − Tahsilat (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
+   <tfoot><tr><td class="k-ad">${rows.length} cari kartı var · ${LK.slice(0,4)}</td><td class="sag">${say(tB)},00</td><td class="sag">${say(tT)},00</td><td class="sag">${say(tK)},00</td><td colspan="6"></td></tr></tfoot></table></div>
+   <p class="note"><b>${LK.slice(0,4)} yılı:</b> Borç: önceki yıllardan devreden borç + bu yıl borçlandırılan. Tahsilat: bu yıl alınan ödemeler (önceki yıldan fazla ödeme varsa o da eklenir). Bakiye: Borç − Tahsilat (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
   secGoster();
 }
 document.addEventListener('cift',e=>{const r=e.target.closest('tr[data-id]');if(r){secId=r.dataset.id;dokumAc(secId)}});
@@ -1049,6 +1073,18 @@ $('#odemeForm').addEventListener('submit',e=>{e.preventDefault();
 });
 
 /* ---------- Hesap dökümü ---------- */
+let dnY=0;
+function donemCiz(){
+  const ilkY=db.subs.reduce((a,x)=>Math.min(a,+x.bas.slice(0,4)||a,+String(x.giris).slice(0,4)||a),+realKey.slice(0,4));
+  if(dnY<ilkY)dnY=ilkY;
+  $('#dnYil').textContent=dnY;
+  $('#dnAylar').innerHTML=AY.map((a,i)=>{const k=mk(dnY,i);return`<button type="button" data-act="dnAy" data-m="${i}" class="${dnY===cy&&i===cm?'on':''}" ${k>realKey?'disabled':''}>${a}</button>`}).join('');
+}
+// Program/sayfa açık kalırken ay değişirse, ilk görünüm yine içinde bulunulan ay olsun
+function ayKontrol(){const d=new Date();if(mk(d.getFullYear(),d.getMonth())!==realKey)location.reload()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)ayKontrol()});
+window.addEventListener('focus',ayKontrol);
+setInterval(ayKontrol,10*60*1000);
 function dokumAc(id){dokumId=id;dYil='';dAra='';$('#dAra').value='';dokumCiz();$('#dokumModal').hidden=false}
 function dokumCiz(){
   const x=db.subs.find(s=>s.id===dokumId);if(!x){$('#dokumModal').hidden=true;return}
@@ -1104,8 +1140,8 @@ function yedekOku(metin){
 
 /* ---------- Tıklamalar ---------- */
 $('#q').addEventListener('input',e=>{q=e.target.value.trim();render()});
-for(const m of ['#modal','#odemeModal','#dokumModal'])$(m).addEventListener('click',e=>{if(e.target.id===m.slice(1)){$(m).hidden=true}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const m of ['#modal','#odemeModal','#dokumModal'])$(m).hidden=true});
+for(const m of ['#modal','#odemeModal','#dokumModal','#donemModal'])$(m).addEventListener('click',e=>{if(e.target.id===m.slice(1)){$(m).hidden=true}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const m of ['#modal','#odemeModal','#dokumModal','#donemModal'])$(m).hidden=true});
 $('#imp').addEventListener('change',async e=>{
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||!YETKI.geriYukle)return;
   try{const liste=yedekOku(await f.text());DEPO.toplu(liste);toast(liste.length+' abone yedekten geri yüklendi')}
@@ -1114,13 +1150,19 @@ $('#imp').addEventListener('change',async e=>{
 async function ortakTik(b){
   const a=b.dataset.act,id=b.dataset.id;
   if(a==='tema'){tema=(tema+1)%TEMA.length;temaUygula();return true}
+  if(a==='donem'){dnY=cy;donemCiz();$('#donemModal').hidden=false;return true}
+  if(a==='dYilGeri'){dnY--;donemCiz();return true}
+  if(a==='dYilIleri'){if(dnY<+realKey.slice(0,4))dnY++;donemCiz();return true}
+  if(a==='dnAy'){cy=dnY;cm=+b.dataset.m;$('#donemModal').hidden=true}
+  else if(a==='bugune'){[cy,cm]=[+realKey.slice(0,4),+realKey.slice(5)-1];$('#donemModal').hidden=true}
+  else
   if(a==='prev')[cy,cm]=shift(cy,cm,view==='yil'?-12:-1);
   else if(a==='next')[cy,cm]=shift(cy,cm,view==='yil'?12:1);
   else if(a==='tab')view=b.dataset.v;
   else if(a==='filt')filt=b.dataset.f;
   else if(a==='add'){openForm(null);return true}
   else if(a==='edit'){openForm(id);return true}
-  else if(a==='close'){closeForm();$('#odemeModal').hidden=true;$('#dokumModal').hidden=true;return true}
+  else if(a==='close'){closeForm();$('#odemeModal').hidden=true;$('#dokumModal').hidden=true;$('#donemModal').hidden=true;return true}
   else if(a==='odemeAl'){odemeAc(id);return true}
   else if(a==='oHizli'){$('#oTutar').value=b.dataset.v;return true}
   else if(a==='dokum'){dokumAc(id);return true}
