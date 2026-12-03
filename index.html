@@ -42,6 +42,9 @@ h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;text-wrap:balance}
 .month button{width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:#fff;font-size:22px}
 .month button:hover{background:#ffffff1a}
 .month .ayBtn{width:auto;min-width:150px;font:700 24px "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;padding:0 10px}
+.ct td.tik{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.ct td.tik:hover{background:light-dark(#fff3c4,#3a3410)!important;color:inherit}
+.gunNot{display:block;font-size:11px;color:var(--mute);text-decoration:none;font-weight:400}
 .month .ayBtn::after{content:" ▾";font-size:16px;opacity:.7}
 .bugune{margin-left:6px;padding:6px 12px;border:0;border-radius:8px;background:#f4c430;color:#222;font-weight:700;cursor:pointer}
 .dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -734,7 +737,7 @@ select{font:16px Barlow,sans-serif;padding:10px 12px;border:1.5px solid var(--li
     </form>
   </div>
 </div></section>
-<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.10.0</span></p>
+<p class="surum">Otopark Abonelik Panosu · sürüm <span id="surum">2.11.0</span></p>
 </div>
 <div class="modal" id="modal" hidden>
   <form class="sheet" id="frm" autocomplete="off">
@@ -825,7 +828,7 @@ const FIREBASE_AYARLARI = {
   appId: "1:630691028130:web:f238c593bd8afc7261cbfb"
 };
 const YONETICI_EPOSTA = "makif1104@gmail.com";
-const SURUM = "2.10.0";
+const SURUM = "2.11.0";
 /* =========================================================================== */
 /* ===================== ORTAK ÇEKİRDEK ===================== */
 const KEY='otopark-pano-v2';
@@ -883,8 +886,13 @@ const guncelUcret=x=>ucretAy(x,realKey);
 // Eski programdan (TekSoft KTS) 2026 dönemi aktarıldı. Bu aydan önceki aylar otomatik borçlandırılmaz;
 // eski yıllardan kalan borç varsa abonenin "Açılış borcu" alanına yazılır.
 const BORC_BASLANGIC='2026-01';
+const tahakkukGun=(x,k)=>{const g=+String(x.giris).slice(8,10)||1;const son=new Date(+k.slice(0,4),+k.slice(5),0).getDate();return Math.min(g,son)};
+const tahakkukT=(x,k)=>k+'-'+String(tahakkukGun(x,k)).padStart(2,'0');
 function aylar(x,son){const r=[];const b0=x.bas<BORC_BASLANGIC?BORC_BASLANGIC:x.bas;let y=+b0.slice(0,4),m=+b0.slice(5)-1,n=0;const s=son<realKey?son:realKey;
-  while(mk(y,m)<=s&&n<600){r.push(mk(y,m));[y,m]=shift(y,m,1);n++}return r}
+  while(mk(y,m)<=s&&n<600){r.push(mk(y,m));[y,m]=shift(y,m,1);n++}// Eski programdaki gibi: aidat her ay abonelik giriş gününde borç yazılır (ör. giriş 20-04 ise her ayın 20'si).
+  // İçinde bulunulan ayın günü henüz gelmediyse o ayın aidatı borca yazılmaz.
+  if(r.length&&r[r.length-1]===realKey&&tahakkukT(x,realKey)>today())r.pop();
+  return r}
 const borclanan=(x,son)=>aylar(x,son).reduce((a,k)=>a+ucretAy(x,k),0);
 const odemeler=id=>Object.entries(db.odeme[id]||{}).map(([pid,o])=>({pid,...o})).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0);
 const odenen=(id,son)=>odemeler(id).filter(o=>o.t.slice(0,7)<=son).reduce((a,o)=>a+o.tutar,0);
@@ -993,6 +1001,7 @@ const topTahsil=x=>{const d=devreden(x),v=buYilDevir(x);return Math.max(0,-d)+Ma
 const yilBakiye=x=>topBorc(x)-topTahsil(x);
 // Açılış görünümü: Borç ve Tahsilat yalnızca seçili ay, Bakiye bu yılın (devreden dahil) kalan borcu
 const ayBorc=x=>aylar(x,LK).includes(LK)?ucretAy(x,LK):0;
+const ayBorcNot=x=>LK===realKey&&aktif(x,LK)&&!ayBorc(x)&&LK>=BORC_BASLANGIC?`<small class="gunNot">${tahakkukGun(x,LK)} ${AY[+LK.slice(5)-1].slice(0,3)}'de yazılacak</small>`:'';
 const ayTahsil=x=>ayOdenen(x.id,LK);
 const KOLON=[
   ['ad','Ünvanı',x=>x.ad,''],
@@ -1014,7 +1023,7 @@ function renderListe(){
   const th=KOLON.map(k=>`<th class="${k[3]==='n'?'sag':''} k-${k[0]}"><button data-act="sirala" data-k="${k[0]}">${esc(k[1])}${sirala.k===k[0]?(sirala.y>0?' ▲':' ▼'):''}</button></th>`).join('');
   const tr=rows.map(({x,b})=>`<tr data-act="sec" data-id="${esc(x.id)}" class="${x.id===secId?'sec':''}" ondblclick="this.dispatchEvent(new CustomEvent('cift',{bubbles:true}))">
     <td class="k-ad">${esc(trUp(x.ad))}</td><td>${esc(tarihNokta(x.giris))}</td>
-    <td class="sag">${say(ayBorc(x))},00</td><td class="sag">${say(ayTahsil(x))},00</td><td class="sag kalin ${b>0?'kirmizi':b<0?'mavi':''}">${say(b)},00</td>
+    <td class="sag tik" data-act="hBorc" data-id="${esc(x.id)}" title="Aylık ücreti düzelt">${say(ayBorc(x))},00${ayBorcNot(x)}</td><td class="sag tik" data-act="hTahsil" data-id="${esc(x.id)}" title="Ödemeleri gör / düzelt">${say(ayTahsil(x))},00</td><td data-act="hBakiye" data-id="${esc(x.id)}" title="Hesap dökümünü aç" class="tik sag kalin ${b>0?'kirmizi':b<0?'mavi':''}">${say(b)},00</td>
     <td>${esc(x.tel)}</td><td>${esc(x.plaka)}</td><td>${esc(trUp(x.model))}</td><td>${x.tur==='Motosiklet'?'Motosiklet':'Araba'}</td>
     <td>${esc(tarihNokta(sonOdeme(x.id,LK)))}</tr>`).join('');
   const tB=rows.reduce((a,r)=>a+ayBorc(r.x),0),tT=rows.reduce((a,r)=>a+ayTahsil(r.x),0),tK=rows.reduce((a,r)=>a+r.b,0);
@@ -1024,7 +1033,7 @@ function renderListe(){
      ${tarihNotu}<span class="csec-k">Seçili: <b id="csec"></b></span></div>
    <div class="cwrap"><table class="ct"><thead><tr>${th}</tr></thead><tbody>${tr||`<tr><td colspan="${KOLON.length}" class="bos">Bu aramaya veya filtreye uyan abone yok.</td></tr>`}</tbody>
    <tfoot><tr><td class="k-ad">${rows.length} cari kartı var</td><td>${esc(ayAdi(LK))}</td><td class="sag">${say(tB)},00</td><td class="sag">${say(tT)},00</td><td class="sag">${say(tK)},00</td><td colspan="5"></td></tr></tfoot></table></div>
-   <p class="note"><b>${esc(ayAdi(LK))}:</b> Bu Ay Borç: bu ayın aidatı. Bu Ay Tahsilat: bu ay alınan ödemeler. Bakiye: ${LK.slice(0,4)} yılı başından bu ayın sonuna kadar borç − tahsilat farkı (geçen yıldan kalan borç dahil); yeni yıla geçince kendiliğinden devreder (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
+   <p class="note"><b>${esc(ayAdi(LK))}:</b> Bu Ay Borç: bu ayın aidatı; eski programdaki gibi abonelik giriş gününde yazılır (giriş 20-04 ise her ayın 20\'si). Bu Ay Tahsilat: bu ay alınan ödemeler. Bakiye: yıl başından bugüne borç − tahsilat (geçen yıldan kalan dahil); yeni yıla geçince kendiliğinden devreder. Rakamlara tıklayarak düzeltme yapabilirsiniz (0 ise borcu yok, kırmızıysa borçlu). Üstteki ay seçiciyle geçmiş bir aya giderseniz liste o ayın sonundaki durumu gösterir. Satıra dokunup üstteki düğmeleri kullanın; bilgisayarda çift tıklayınca hesap dökümü açılır.</p></div>`;
   secGoster();
 }
 document.addEventListener('cift',e=>{const r=e.target.closest('tr[data-id]');if(r){secId=r.dataset.id;dokumAc(secId)}});
@@ -1062,8 +1071,8 @@ $('#frm').addEventListener('submit',e=>{e.preventDefault();
 });
 
 /* ---------- Ödeme al ---------- */
-function odemeAc(id){
-  const x=db.subs.find(s=>s.id===id);if(!x)return;odemeId=id;
+function odemeAc(id,pid){
+  const x=db.subs.find(s=>s.id===id);if(!x)return;odemeId=id;odemePid=pid||null;
   const b=bakiye(x,realKey),uc=guncelUcret(x);
   $('#oBaslik').textContent='Ödeme al';
   $('#oKim').textContent=x.ad+' · '+x.plaka;
@@ -1074,14 +1083,19 @@ function odemeAc(id){
   $('#oTutar').value=Math.round(b>0?b:uc);
   document.querySelector('#oYon input[value=Nakit]').checked=true;
   $('#oTarih').value=today();$('#oNot').value='';
+  const eskiO=pid?(db.odeme[id]||{})[pid]:null;
+  if(eskiO){$('#oBaslik').textContent='Ödemeyi düzelt';$('#oTutar').value=eskiO.tutar;
+    const r=document.querySelector(`#oYon input[value=${eskiO.y||'Nakit'}]`);if(r)r.checked=true;
+    $('#oTarih').value=eskiO.t;$('#oNot').value=eskiO.not||'';$('#oHizli').innerHTML=''}
   $('#odemeModal').hidden=false;setTimeout(()=>$('#oTutar').select(),30);
 }
+let odemePid=null;
 $('#odemeForm').addEventListener('submit',e=>{e.preventDefault();
   const tutar=Math.round((+$('#oTutar').value||0)*100)/100;if(!(tutar>0)){toast('Tutar girin');return}
   const o={tutar,y:(document.querySelector('#oYon input:checked')||{}).value||'Nakit',t:okTarih($('#oTarih').value)?$('#oTarih').value:today(),not:$('#oNot').value.trim()};
   const x=db.subs.find(s=>s.id===odemeId);
-  DEPO.odemeEkle(odemeId,yeniId('p'),o);
-  $('#odemeModal').hidden=true;toast((x?x.ad+': ':'')+tl(tutar)+' ödeme alındı');odemeId=null;
+  const duz=!!odemePid;DEPO.odemeEkle(odemeId,odemePid||yeniId('p'),o);
+  $('#odemeModal').hidden=true;toast((x?x.ad+': ':'')+tl(tutar)+(duz?' olarak düzeltildi':' ödeme alındı'));odemeId=null;odemePid=null;
 });
 
 /* ---------- Hesap dökümü ---------- */
@@ -1102,7 +1116,7 @@ function dokumCiz(){
   const x=db.subs.find(s=>s.id===dokumId);if(!x){$('#dokumModal').hidden=true;return}
   const ev=[];
   if(x.devir)ev.push({t:x.devirTarih||(x.giris.slice(0,7)===x.bas?x.giris:x.bas+'-01'),s:0,ad:x.devir>0?'Açılış borcu (önceki dönemden devreden)':'Açılış alacağı (önceki dönemden devreden)',borc:x.devir>0?x.devir:0,alacak:x.devir<0?-x.devir:0});
-  aylar(x,realKey).forEach(k=>ev.push({t:k+'-01',s:1,ad:ayAdi(k)+' abonelik ücreti',borc:ucretAy(x,k)}));
+  aylar(x,realKey).forEach(k=>ev.push({t:tahakkukT(x,k),s:1,ad:ayAdi(k)+' abonelik ücreti',borc:ucretAy(x,k)}));
   odemeler(x.id).forEach(o=>ev.push({t:o.t,s:2,ad:'Ödeme · '+o.y+(o.not?' · '+o.not:''),kim:o.kim,alacak:o.tutar,pid:o.pid}));
   ev.sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:a.s-b.s);
   let bk=0;ev.forEach(e=>{bk+=(e.borc||0)-(e.alacak||0);e.bk=bk});
@@ -1121,7 +1135,7 @@ function dokumCiz(){
     const onceki=ev.filter(e=>e.t<y+'-01-01');const devreden=onceki.length?onceki[onceki.length-1].bk:0;
     const yilSonu=tumY.length?tumY[tumY.length-1].bk:devreden;
     html+=`<tr class="yil"><td colspan="5"><b>${y}</b> · Borç ${tl(yB)} · Ödeme ${tl(yA)} · Yıl sonu bakiye <span class="${yilSonu>0?'kirmizi':''}">${tl(yilSonu)}</span></td></tr>`;
-    html+=g.slice().reverse().map(e=>`<tr class="${e.s===2?'od':''}"><td>${esc(tarihNokta(e.t))}</td><td>${esc(e.ad)}${e.kim?`<small>Giren: ${esc(e.kim)}</small>`:''}${e.pid?` <button class="lnk" data-act="odemeSil" data-id="${esc(e.pid)}">sil</button>`:''}</td><td>${e.borc?tl(e.borc):''}</td><td class="mavi">${e.alacak?tl(e.alacak):''}</td><td class="${e.bk>0?'kirmizi':''}">${tl(e.bk)}</td></tr>`).join('');
+    html+=g.slice().reverse().map(e=>`<tr class="${e.s===2?'od':''}"><td>${esc(tarihNokta(e.t))}</td><td>${esc(e.ad)}${e.kim?`<small>Giren: ${esc(e.kim)}</small>`:''}${e.pid?` <button class="lnk" data-act="odemeDuz" data-id="${esc(e.pid)}">düzelt</button> <button class="lnk" data-act="odemeSil" data-id="${esc(e.pid)}">sil</button>`:''}</td><td>${e.borc?tl(e.borc):''}</td><td class="mavi">${e.alacak?tl(e.alacak):''}</td><td class="${e.bk>0?'kirmizi':''}">${tl(e.bk)}</td></tr>`).join('');
     if(!ara&&devreden)html+=`<tr class="dev"><td>${esc('01-01-'+y)}</td><td>Önceki yıllardan devreden</td><td colspan="2"></td><td class="${devreden>0?'kirmizi':''}">${tl(devreden)}</td></tr>`;
   });
   const b=bakiye(x,realKey);
@@ -1178,6 +1192,12 @@ async function ortakTik(b){
   else if(a==='odemeAl'){odemeAc(id);return true}
   else if(a==='oHizli'){$('#oTutar').value=b.dataset.v;return true}
   else if(a==='dokum'){dokumAc(id);return true}
+  else if(a==='hBorc'||a==='hTahsil'||a==='hBakiye'){secId=id;
+    if(a==='hBorc'){openForm(id);setTimeout(()=>{$('#f_ucret').focus();$('#f_ucret').select()},60)}
+    else if(a==='hTahsil'&&!ayTahsil(db.subs.find(s=>s.id===id)||{id})){odemeAc(id)}
+    else dokumAc(id);
+    return true}
+  else if(a==='odemeDuz'){odemeAc(dokumId,id);return true}
   else if(a==='sec'){secId=id;document.querySelectorAll('.ct tbody tr').forEach(r=>r.classList.toggle('sec',r.dataset.id===id));secGoster();return true}
   else if(a==='sirala'){const k=b.dataset.k;sirala=sirala.k===k?{k,y:-sirala.y}:{k,y:1}}
   else if(a==='cOdeme'||a==='cDokum'||a==='cEdit'){if(!secId||!db.subs.some(s=>s.id===secId)){toast('Önce listeden bir abone seçin');return true}
